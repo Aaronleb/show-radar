@@ -40,7 +40,7 @@ def build_daily_summary(*, limit: int = SUMMARY_LIMIT, day: str | None = None) -
     the day's file). Tied to the pipeline run so "每日更新" follows the data refresh.
     """
     day = day or _today()
-    # keep + 未过期(含 event_date 为空的待定)；date_from 过滤已在 list_events 处理空日期。
+    # keep + 未过期；单日按当天、区间按结束日，空日期和“待定”保留。
     candidates = list_events(interest_decision="keep", date_from=day, limit=500)
     ranked = sorted(candidates, key=_score, reverse=True)[:limit]
     payload = {

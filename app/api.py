@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from typing import Any, Literal
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from dotenv import load_dotenv
 
@@ -77,6 +79,19 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+WEB_DIR = ROOT / "web"
+app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def web_dashboard() -> FileResponse:
+    return FileResponse(WEB_DIR / "index.html", media_type="text/html")
+
+
+@app.get("/monitoring", include_in_schema=False)
+def web_monitoring() -> FileResponse:
+    return FileResponse(WEB_DIR / "monitoring.html", media_type="text/html")
+
 
 class LocalSubscription(BaseModel):
     city: str | None = None
@@ -149,6 +164,8 @@ def get_events(
     interest_decision: Literal["keep", "maybe", "filter"] | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
+    sort: Literal["event_date", "on_sale_time"] = "event_date",
+    order: Literal["asc", "desc"] = "asc",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
@@ -161,8 +178,10 @@ def get_events(
         "date_to": date_to,
     }
     return {
-        "items": list_events(limit=limit, offset=offset, **filters),
+        "items": list_events(limit=limit, offset=offset, sort=sort, order=order, **filters),
         "total": count_events(**filters),
+        "sort": sort,
+        "order": order,
         "limit": limit,
         "offset": offset,
     }

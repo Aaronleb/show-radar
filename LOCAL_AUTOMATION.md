@@ -5,18 +5,18 @@
 - 秀动
 - 摩天轮
 
-本机不再做每日全量自动抓取，也不再用 launchd 定时跑旧 worker。本机只负责困难源的辅助采集：
+本机不跑秀动、摩天轮等稳定源，避免和 ECS 重复。本机负责困难源：
 
 - 小红书：日常 Chrome / Computer Use / 插件 / 人工接管
-- 大麦：日常 Chrome / Computer Use / 人工接管
-- 其他云端抓取失败的平台
+- 大麦：项目独立 profile 的可见 Chrome 自动采集列表，验证由人工完成
+- 其他云端抓取失败的平台：辅助采集后手动同步
 
 ## 当前原则
 
 1. 本机不直接写云端数据库。
 2. 本机不跑稳定源，避免和 ECS 重复。
-3. 困难源先产出结构化 JSON，再调用云端导入 API。
-4. 每次同步都走 `POST /api/events/import`，复用云端去重逻辑。
+3. 大麦本机 worker 可写本机 SQLite；需要同步云端的困难源事件必须整理成标准 JSON。
+4. 每次云端同步都走 `POST /api/events/import`，复用云端去重逻辑。
 
 ## 目录
 
@@ -99,26 +99,36 @@ SHOW_TRACE_CLOUD_API_TOKEN=<cloud-api-token>
 
 默认不通知，避免调试时打扰。稳定后可以决定是否让困难源同步后自动通知。
 
-## 后续再自动化的边界
+## 大麦自动列表采集
 
-只有当某个困难源的本机流程满足这三个条件，才重新加本机自动化：
+大麦满足本机自动化的三个前提：单次任务有总超时、失败不会阻塞其他来源、原始分页和结构化事件可重放。配置位于 `config.yaml`：
 
-1. 单次运行有明确超时。
-2. 失败不会阻塞其他来源。
-3. 产出是标准 JSON，而不是直接写本机数据库。
+```yaml
+sources:
+  damai:
+    enabled: true
+    discover_concerts: true
+    max_pages: 20
+    page_size: 30
+    page_interval_range: [6, 12]
+    manual_timeout_seconds: 300
+    task_timeout_seconds: 1800
+```
 
-在此之前，本机流程保持“辅助采集 + 手动同步”，更适合当前阶段。
+运行：
 
-## 大麦特别说明
+```bash
+./venv/bin/python main.py
+```
 
-不要用 headless 浏览器抓大麦账号态页面。实测即使使用已登录 profile，headless 访问搜索接口也容易触发 `punish` / 滑块验证。
+行为边界：
 
-大麦只走正常可见浏览器，并优先使用你日常 Chrome profile：
+1. 只使用可见 Chrome 和项目目录里的 `.browser-profile/`，不使用 headless，不接管日常浏览器。
+2. 全国演唱会、艺人和城市关键词共用浏览器会话；只抓列表，不抓详情页。
+3. 优先解析列表 JSON，其次 DOM，未知结构才走 LLM。
+4. 后续分页在页面上下文请求真实 `searchajax`，并校验 `currentPage`；修改 SPA 地址参数不能代替真实分页请求。
+5. 出现登录或滑块时，在 Chrome 里人工完成；程序不识别或绕过验证。
+6. 原始分页写入 `data/raw/`，结构化事件写本机 SQLite；云端同步仍使用下面的导入 API。
+7. 入库前过滤已结束演出，区间按结束日判断，待定日期保留。
 
-1. 在你日常 Chrome 中打开大麦。
-2. 通过 Codex Chrome Extension / Computer Use 接管当前标签页。
-3. 像正常用户一样完成搜索、筛选和必要验证。
-4. 从可见页面整理结构化 JSON。
-5. 调用 `scripts/sync_local_events.py` 同步云端。
-
-项目目录里的 `.browser-profile/` 只保留为历史调试用途，不作为默认采集 profile。
+自动流程不可用时，仍可按前文 JSON 格式手动整理 `data/local_inbox/`，再调用 `scripts/sync_local_events.py`。

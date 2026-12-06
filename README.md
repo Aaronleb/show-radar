@@ -1,10 +1,10 @@
 # Show Radar / 演出雷达
 
-一个个人演出情报雷达：从多个票务平台抓取演出信息，用 LLM 结构化、去重、按个人偏好打分，再通过 iOS App 和每日摘要展示“当前最值得关注、且还没过期”的演出。
+一个个人演出情报雷达：从多个票务平台抓取演出信息，优先结构化解析、必要时用 LLM 兜底，再去重并按个人偏好打分，通过 iOS App 和每日摘要展示“当前最值得关注、且还没过期”的演出。
 
 这是一个产品经理的 vibe coding 项目。它的重点不是“写了一个爬虫”，而是把一个真实个人需求拆成数据管道、服务端、偏好系统和移动端消费体验，并用 PRD 约束设计 AI / coding AI 的协作边界。
 
-> 当前状态：项目暂告段落。主链路已经跑通，剩余小 bug 和新增源暂不继续追。
+> 当前状态：主链路已经跑通；大麦已支持本机可见浏览器自动采集全国演唱会和关键词列表，其他新增源暂不扩展。
 
 ## Why It Matters
 
@@ -26,7 +26,7 @@
         ↓
 原始页面 / JSON / 可见页文本
         ↓
-LLM 抽取标准化事件
+结构化列表解析 / LLM 兜底抽取
         ↓
 SQLite 去重入库
         ↓
@@ -58,15 +58,37 @@ iOS App / Markdown digest / macOS 通知
 |---|---|---|
 | 秀动 Showstart | 云端稳定运行 | requests + cityCode |
 | 摩天轮 | 云端稳定运行 | requests + JSON API |
-| 大麦 | 本机辅助采集 | 日常 Chrome / 登录态 / 人工或 Computer Use 辅助 |
+| 大麦 | 本机自动列表＋人工验证 | 可见 Chrome / 列表 JSON / DOM 解析 / LLM 兜底 |
 
 ### Backend
 
 - FastAPI 服务，提供事件、摘要、订阅、偏好、运行记录 API。
 - SQLite 存储事件、订阅、偏好画像、运行记录和摘要快照。
 - 每次采集后生成结构化 `summary_YYYY-MM-DD.json`，冻结当日摘要事件对象，避免后续数据库变化改写历史摘要。
-- `date_from=<today>` 保留 `event_date IS NULL` 的“日期待定”演出，避免仍有效的待定活动被过滤。
+- `date_from=<today>` 按单日或日期区间的结束日过滤已结束演出，并保留空日期及“待定”演出。
 - 自然语言偏好反馈同步更新 profile，历史重打分进入后台任务，避免 App 等待超时。
+
+### Web Dashboard
+
+Apple 风格的演出浏览与只读采集监控台由同一个 FastAPI 服务提供，无 Node 或前端框架依赖：
+
+- `/` 演出信息主页只显示 Tab、排序控件和八列票务表格，不包含运行状态或监控指标。
+- `/monitoring` 独立采集概览页显示运行状态、指标、SVG 趋势、来源和最近运行。
+- 表格包含标题艺人、演出时间、开票时间、城市、场馆、票价、来源和官方详情；票价统一格式化，缺失值显示待定。
+- 手机保留表格并横向滚动，演出名称首列固定。
+- 支持按演出时间或开票时间升降序，未知时间置底，服务端排序保证分页顺序。
+- 首批 12 行并支持加载更多；两个页面只请求各自需要的数据。
+- 桌面/移动响应式布局，跟随系统浅色/深色模式。
+- 页面可见时每 30 秒刷新，支持离线提示和 API Token 鉴权。
+- 不提供采集触发、订阅编辑等写操作。
+
+![Show Radar Web 监控台](docs/web-dashboard-desktop-light.png)
+
+启动后访问 `http://127.0.0.1:8000/`（演出信息）或 `http://127.0.0.1:8000/monitoring`（采集概览）：
+
+```bash
+./venv/bin/uvicorn app.api:app --host 127.0.0.1 --port 8000
+```
 
 ### iOS App
 
@@ -112,7 +134,7 @@ SwiftUI 客户端，当前范围收敛为 4 个 Tab：
 
 ```bash
 python3 -m venv venv
-./venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+./venv/bin/pip install -r requirements-dev.txt -r requirements-local.txt
 ```
 
 Create `.env`:
@@ -140,6 +162,7 @@ SHOW_TRACE_PREFERENCES_MODEL=deepseek-chat
 
 Outputs:
 
+- `data/raw/` - 各来源原始响应或 HTML；大麦分页保存为可重放的 JSON envelope。
 - `data/digests/digest_YYYY-MM-DD.md` - Markdown digest.
 - `data/digests/summary_YYYY-MM-DD.json` - structured daily summary snapshot.
 - `data/show_trace.db` - local SQLite database.
@@ -155,7 +178,7 @@ Useful endpoints:
 | Endpoint | Purpose |
 |---|---|
 | `GET /health` | health check |
-| `GET /api/events` | event list, supports filters like `interest_decision`, `date_from`, `limit` |
+| `GET /api/events` | event list with filters plus `sort=event_date|on_sale_time` and `order=asc|desc` |
 | `GET /api/digests/today` | latest structured daily summary |
 | `GET /api/digests` | historical markdown digest list, kept for compatibility |
 | `GET /api/subscriptions` / `PUT /api/subscriptions` | read / update subscription config |
@@ -194,9 +217,31 @@ curl -X POST http://127.0.0.1:8000/api/preferences/feedback \
   }'
 ```
 
-## Local Assisted Sources
+## Local Sources
 
-大麦 / 小红书这类困难源不再追求纯云端 headless 自动化。推荐路径是：
+### 大麦本机自动采集
+
+`sources.damai` 支持全国演唱会发现和原有艺人/城市关键词任务：
+
+```yaml
+sources:
+  damai:
+    enabled: true
+    discover_concerts: true
+    max_pages: 20
+    page_size: 30
+    page_interval_range: [6, 12]
+    manual_timeout_seconds: 300
+    task_timeout_seconds: 1800
+```
+
+运行 `./venv/bin/python main.py` 后会打开项目独立 profile 的可见 Chrome。程序复用浏览器会话，优先解析列表 JSON，DOM 作为后备，只有未知结构才交给 LLM。分页通过页面上下文请求真实 `searchajax` 并校验返回页码；遇到空页、重复项目、最后一页或 `max_pages` 时停止。
+
+出现登录或滑块时在 Chrome 中人工完成，程序不会自动识别或绕过验证。大麦只在本机运行，云端配置保持禁用；只采集列表，不跟进详情页。入库前过滤已结束演出，日期区间按结束日判断，待定日期保留。
+
+### 手动辅助导入
+
+小红书或自动流程暂不可用的大麦页面，仍可走手动辅助路径：
 
 1. 在本机日常 Chrome / Computer Use / 人工接管中获取信息。
 2. 整理成标准事件 JSON，放入 `data/local_inbox/`。
@@ -259,8 +304,9 @@ app/
 db.py                      SQLite schema and persistence helpers
 extractor.py               LLM extraction with DeepSeek
 sources/
-  base.py                  source abstraction and fetch cache helpers
-  damai.py                 difficult source, kept for local / browser-assisted path
+  base.py                  source abstraction and optional parse/filter/close hooks
+  damai.py                 local visible-browser list collection and pagination
+  damai_parser.py          Damai JSON/DOM structured parsing
   showstart.py             Showstart source
   motianlun.py             Motianlun source
 notifiers/
@@ -269,6 +315,11 @@ notifiers/
 scripts/
   sync_local_events.py     import locally assisted events
   backfill_interest_scores.py
+web/
+  index.html               ticket table homepage
+  monitoring.html          standalone collection overview page
+  static/styles.css        responsive Apple-style light/dark UI
+  static/app.js            event sorting/pagination, API loading, SVG chart and refresh states
 ios/ShowTraceApp/          SwiftUI iOS client
 data/                      runtime data, mostly gitignored
   fixtures/                stable fixture samples, committed
@@ -286,17 +337,19 @@ LOCAL_AUTOMATION.md        local assisted-source workflow
 ./venv/bin/pytest
 ```
 
-The latest project closeout had backend tests passing and iOS type-check / simulator debug build passing. Real-device iOS verification is manual by design.
+Backend tests (86), real Damai collection/API, and desktop/mobile Web browser validation passed on 2026-12-06. Web checks included independent `/` and `/monitoring` routes, page-specific requests, Tab navigation, browser history, the eight-column ticket table, both time sorts, load-more, monitoring refresh, and mobile scrolling. No iOS code changed; real-device iOS verification remains manual by design.
 
 ## Status And Next Steps
 
-Current status: paused.
+Current status: core pipeline paused except for ongoing maintenance; Damai local list automation was completed and verified on 2026-12-06.
 
 Completed:
 
 - Core data pipeline.
+- Damai nationwide concert and keyword list collection with real pagination and future-date filtering.
 - Cloud deployment for stable sources.
 - FastAPI read / write API.
+- Apple-style read-only Web monitoring dashboard with real API data and responsive light/dark themes.
 - Preference scoring and natural-language feedback.
 - Structured daily summary feed.
 - SwiftUI iOS client.
@@ -305,7 +358,7 @@ Completed:
 Known but intentionally not pursued for now:
 
 - More data sources.
-- More robust difficult-source automation.
+- Additional difficult-source automation beyond the current Damai list flow.
 - Additional iOS polish and small bugs.
 - Public productization beyond a personal demo.
 

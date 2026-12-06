@@ -7,6 +7,7 @@ cross-machine handoff. This file mirrors the non-negotiables so Codex sees them 
 
 - Backend is the single source of truth; the app does not infer business logic.
 - No detail-page scraping; no push-notification UI; iOS is exactly 4 tabs (当日摘要 / 全部演出 / 偏好管理 / 设置).
+- Web is a read-only monitoring dashboard; do not add collection triggers or subscription/preference editing controls.
 - **Do not fix a bug by deleting the feature.** Fix the cause; preserve existing behavior unless the task explicitly asks to remove it.
 - Make the smallest change that satisfies the task; don't touch unrelated files; don't invent UI / endpoints.
 

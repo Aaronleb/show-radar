@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Show Radar 采集运行概览">
+  <title>Show Radar · 采集概览</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="is-loading" data-page="monitoring">
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <header class="site-header">
+    <div class="nav-shell">
+      <a class="brand" href="/" aria-label="Show Radar 近期演出">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12"></circle><circle cx="16" cy="16" r="6"></circle><circle class="brand-dot" cx="23" cy="9" r="3"></circle></svg>
+        <span>Show Radar</span>
+      </a>
+      <div class="nav-state"><span class="status-dot" id="nav-dot"></span><span id="nav-status">只读监控</span></div>
+    </div>
+  </header>
+
+  <main id="main-content" class="page-shell">
+    <div class="view-tabs-bar">
+      <nav class="view-tabs" aria-label="页面视图"><a class="view-tab" href="/">演出信息</a><a class="view-tab" href="/monitoring" aria-current="page">采集概览</a></nav>
+    </div>
+    <div id="system-banner" class="system-banner" role="status" hidden><span id="system-message"></span><button id="banner-retry" type="button">重试</button></div>
+
+    <section class="hero hero-compact" id="overview" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">SHOW RADAR · 采集监控</p>
+        <h1 id="hero-title">正在读取<br>采集状态。</h1>
+        <p class="hero-summary" id="hero-summary">汇总演出数据与最近运行记录，请稍候。</p>
+        <div class="hero-actions">
+          <button class="refresh-button" id="refresh-button" type="button" aria-label="刷新监控数据"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 7A7 7 0 1 0 17 12M16.5 7V2.5M16.5 7H12"></path></svg><span>立即刷新</span></button>
+          <span class="last-updated" id="last-updated">尚未更新</span>
+        </div>
+      </div>
+      <div class="radar-visual" aria-hidden="true">
+        <div class="radar-ring radar-ring-outer"></div><div class="radar-ring radar-ring-middle"></div><div class="radar-ring radar-ring-inner"></div><div class="radar-sweep"></div>
+        <div class="radar-center"><span id="radar-value">—</span><small>未来演出</small></div><i class="radar-point point-one"></i><i class="radar-point point-two"></i><i class="radar-point point-three"></i>
+      </div>
+    </section>
+
+    <section class="monitoring-section" id="monitoring" aria-labelledby="monitoring-title">
+      <header class="monitoring-heading"><p class="section-kicker">COLLECTION OVERVIEW</p><h2 id="monitoring-title">采集概览</h2></header>
+      <section class="metrics-grid" aria-label="采集指标">
+        <article class="metric-card reveal"><p class="metric-label">未来演出</p><p class="metric-value" id="metric-events">—</p><p class="metric-note" id="metric-events-note">全部来源</p></article>
+        <article class="metric-card reveal"><p class="metric-label">今日新增</p><p class="metric-value" id="metric-new">—</p><p class="metric-note" id="metric-new-note">今日运行累计</p></article>
+        <article class="metric-card reveal"><p class="metric-label">运行成功率</p><p class="metric-value" id="metric-success">—</p><p class="metric-note" id="metric-success-note">最近运行</p></article>
+        <article class="metric-card reveal"><p class="metric-label">已启用来源</p><p class="metric-value" id="metric-sources">—</p><p class="metric-note" id="metric-sources-note">读取订阅配置</p></article>
+      </section>
+
+      <section class="primary-grid" aria-label="运行分析">
+        <article class="panel trend-panel reveal">
+          <header class="panel-header"><div><p class="section-kicker">ACTIVITY</p><h2>采集趋势</h2></div><span class="panel-meta" id="trend-meta">最近运行</span></header>
+          <div class="chart-wrap" id="chart-wrap"><svg id="run-chart" class="run-chart" viewBox="0 0 720 260" role="img" aria-label="最近运行抽取与新增事件趋势"></svg><div class="empty-state" id="chart-empty" hidden><span class="empty-icon">⌁</span><p>运行数据出现后，这里会展示采集趋势。</p></div></div>
+          <div class="chart-legend" aria-label="图例"><span><i class="legend-line"></i>抽取事件</span><span><i class="legend-bar"></i>新增事件</span></div>
+        </article>
+        <article class="panel sources-panel reveal">
+          <header class="panel-header"><div><p class="section-kicker">SOURCES</p><h2>来源状态</h2></div><span class="panel-meta">配置与数据</span></header>
+          <div class="source-list" id="source-list"><div class="source-row skeleton-row"></div><div class="source-row skeleton-row"></div><div class="source-row skeleton-row"></div></div>
+          <p class="panel-footnote">状态来自订阅配置，不代表实时接口健康检查。</p>
+        </article>
+      </section>
+
+      <article class="panel runs-panel reveal" id="runs">
+        <header class="panel-header"><div><p class="section-kicker">RUNS</p><h2>最近运行</h2></div><span class="panel-meta" id="runs-meta">—</span></header>
+        <div class="table-scroll"><table><thead><tr><th>时间</th><th>状态</th><th>抽取</th><th>新增</th><th>触发方式 / 异常</th></tr></thead><tbody id="runs-body"><tr><td colspan="5" class="table-placeholder">正在读取运行记录…</td></tr></tbody></table></div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="page-shell footer-inner"><span>Show Radar · 让每一次采集都清晰可见</span><span id="service-health">服务状态未知</span></div></footer>
+
+  <dialog class="auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
+    <form id="auth-form">
+      <div class="auth-icon" aria-hidden="true">⌁</div><h2 id="auth-title">需要访问令牌</h2><p>此服务已启用 API 保护。令牌仅保存在当前标签页中。</p>
+      <label for="auth-token">API Token</label><input id="auth-token" name="token" type="password" autocomplete="current-password" required placeholder="输入访问令牌">
+      <p class="auth-error" id="auth-error" role="alert" hidden>令牌无效，请重试。</p>
+      <div class="auth-actions"><button class="button-secondary" id="auth-cancel" type="button">取消</button><button class="button-primary" type="submit">继续查看</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

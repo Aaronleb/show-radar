@@ -56,7 +56,7 @@ events 表事实数据 → LLM 喜好分类 / 打分 → digest / iOS 推荐视�
    - Python 3.11
    - `requests` + `BeautifulSoup` 处理简单页面；以后再用 `Playwright` 处理 JS 渲染 / 登录态
    - **SQLite** 做结构化存储（里程碑 1 加）
-   - **Claude (Anthropic API)** 做 LLM 抽取，避免写一堆易碎的 CSS selector
+   - **DeepSeek** 用于无结构化解析器来源的抽取、未知页面兜底和偏好评分；稳定列表字段优先由 source 解析器处理。
 
 ## 现在不纠结的（改起来便宜的部分）
 
@@ -73,7 +73,7 @@ events 表事实数据 → LLM 喜好分类 / 打分 → digest / iOS 推荐视�
 - `fetch_interval_range`: 此源两次 fetch 之间的随机间隔范围（秒）。反爬强弱差异巨大：大麦 6-12s，秀动 1-3s
 - `discovered_via(query, city)`: 给 digest 渲染用的"用户视角在哪发现"字符串。每个源按自己的交互模型 override（搜索式 / 浏览式）
 
-`app/pipeline.py` 嵌套 loop：每个 source 跑所有 task；interval 用各源自己的 range。`_run_one` 在 `raw == ""` 时优雅跳过，给"此源不支持当前查询"留口子。
+`app/pipeline.py` 嵌套 loop 按 source 跑任务；全国演唱会任务只分派给大麦，不分流到其他平台。interval 用各源自己的 range，`_run_one` 在 `raw == ""` 时优雅跳过。Source 可覆盖 `parse_events` 提供结构化解析、覆盖 `filter_events` 做入库前过滤，并在 `close` 中释放长生命周期资源；默认钩子保持原有 LLM 管道行为。
 
 当前接入的源：
 
@@ -85,9 +85,18 @@ events 表事实数据 → LLM 喜好分类 / 打分 → digest / iOS 推荐视�
 
 源之间互补很强（大麦商演 / 秀动 Livehouse / 摩天轮 话剧+脱口秀+展览）。`events.id` 哈希让多源抓到同一事件自然去重，实测一次跑 107 抽到、78 入库（29 条跨源去重）。
 
+### 大麦列表采集
+
+- `sources.damai.discover_concerts: true` 增加全国演唱会任务；`artists` 和 `local.keywords` 继续产生原搜索任务。
+- 一次运行复用可见 Chrome 与 `.browser-profile/`，不使用 headless，不进入云端 worker。
+- 列表 JSON 由 `sources/damai_parser.py` 解析，DOM 为后备，未知结构才进入通用 LLM 抽取。原始分页统一保存为 `data/raw/damai_*.json`。
+- 第一页由浏览器导航获取；后续页在页面上下文请求真实 `searchajax`，并校验 `currentPage`。空页、重复项目、`currentPage == nextPage` 或 `max_pages` 均会终止分页。
+- 风控页面等待人工完成验证，并有单任务总超时；失败记录到运行结果，不阻塞其他 source。
+- 大麦入库前过滤已结束事件。单日按当天、区间按结束日，无法解析或待定日期保留；API 与每日摘要使用同样的未过期语义。
+
 ## 本机困难源导入
 
-困难源不强行实现为云端 Source。它们先产出标准事件 JSON，再调用：
+困难源不进入云端 Source，也不直接写云端数据库。大麦本机 worker 可以写入本机 SQLite；需要同步到云端时，仍先整理为标准事件 JSON，再调用：
 
 ```
 POST /api/events/import

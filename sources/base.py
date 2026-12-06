@@ -57,6 +57,24 @@ class Source(ABC):
         self._fetch_cache[key] = result
         return result
 
+    def parse_events(
+        self,
+        raw: str,
+        *,
+        description: str,
+        source_url: str,
+    ) -> list[dict] | None:
+        """返回结构化事件；None 表示此源不支持解析，需要通用 LLM 抽取。"""
+        return None
+
+    def filter_events(self, events: list[dict], *, today=None) -> list[dict]:
+        """入库前的 source 专用过滤，默认保留全部事件。"""
+        return events
+
+    def close(self) -> None:
+        """释放 source 持有的浏览器或其他长生命周期资源。"""
+        return None
+
     def discovered_via(self, query: str, city: str | None) -> str:
         """用户视角的"在哪发现"字符串，digest 渲染用。子类按各自交互模型 override。
 

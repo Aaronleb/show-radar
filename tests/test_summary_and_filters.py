@@ -39,13 +39,19 @@ class TestDateFromFiltering:
         _add_event(title="past", event_date="2020-01-01")
         _add_event(title="future", event_date="2999-01-01")
         _add_event(title="undated", event_date=None)
+        _add_event(title="ongoing", event_date="2026-06-01 ~ 2026-06-20")
+        _add_event(title="ended-range", event_date="2026-06-01 ~ 2026-06-09")
+        _add_event(title="tbd", event_date="待定")
 
         titles = {e["title"] for e in database.list_events(date_from="2026-06-10", limit=100)}
 
         assert "future" in titles
-        assert "undated" in titles  # 待定保留
-        assert "past" not in titles  # 过期隐藏
-        assert database.count_events(date_from="2026-06-10") == 2
+        assert "undated" in titles
+        assert "ongoing" in titles
+        assert "tbd" in titles
+        assert "past" not in titles
+        assert "ended-range" not in titles
+        assert database.count_events(date_from="2026-06-10") == 4
 
 
 class TestCitySync:
@@ -78,6 +84,16 @@ class TestDailySummarySnapshot:
         titles = [e["title"] for e in result["events"]]
         assert titles == ["hi", "mid", "lo"]  # score desc, maybe/expired excluded
         assert result["event_count"] == 3
+
+    def test_summary_uses_range_end_date(self, tmp_path, monkeypatch):
+        _setup(tmp_path, monkeypatch)
+        _add_event(title="ongoing", event_date="2025-12-31 ~ 2026-01-02", score=80)
+        _add_event(title="ended", event_date="2025-12-30 ~ 2025-12-31", score=90)
+
+        summary.build_daily_summary(day="2026-01-01")
+        result = summary.read_daily_summary()
+
+        assert [event["title"] for event in result["events"]] == ["ongoing"]
 
     def test_today_digest_endpoint_returns_structured_events(self, tmp_path, monkeypatch):
         _setup(tmp_path, monkeypatch)

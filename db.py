@@ -15,7 +15,7 @@ import json
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from app.paths import DATA_DIR, DB_PATH
@@ -159,6 +159,32 @@ def normalize_event_date(value: Any) -> str | None:
         end_year += 1
     end = f"{end_year:04d}-{end_month:02d}-{end_day:02d}"
     return f"{start} ~ {end}"
+
+
+def event_date_bounds(value: Any) -> tuple[date | None, date | None]:
+    normalized = normalize_event_date(value)
+    if not normalized:
+        return None, None
+    start_text, separator, end_text = normalized.partition(" ~ ")
+    try:
+        start = date.fromisoformat(start_text)
+        end = date.fromisoformat(end_text) if separator else start
+    except ValueError:
+        return None, None
+    return start, end
+
+
+def is_expired_event(value: Any, *, today: date | str | None = None) -> bool:
+    _, end = event_date_bounds(value)
+    if end is None:
+        return False
+    if today is None:
+        reference = date.today()
+    elif isinstance(today, str):
+        reference = date.fromisoformat(today)
+    else:
+        reference = today
+    return end < reference
 
 
 def normalize_event(event: dict[str, Any]) -> dict[str, Any]:

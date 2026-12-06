@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Show Radar 近期演出票务信息">
+  <title>Show Radar · 近期演出</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="is-loading" data-page="events">
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <header class="site-header">
+    <div class="nav-shell">
+      <a class="brand" href="/" aria-label="Show Radar 近期演出">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12"></circle><circle cx="16" cy="16" r="6"></circle><circle class="brand-dot" cx="23" cy="9" r="3"></circle></svg>
+        <span>Show Radar</span>
+      </a>
+      <div class="nav-state"><span class="status-dot success"></span><span>只读演出数据</span></div>
+    </div>
+  </header>
+
+  <main id="main-content" class="page-shell">
+    <div class="view-tabs-bar">
+      <nav class="view-tabs" aria-label="页面视图">
+        <a class="view-tab" href="/" aria-current="page">演出信息</a>
+        <a class="view-tab" href="/monitoring">采集概览</a>
+      </nav>
+    </div>
+
+    <section class="events-showcase events-home" id="events" aria-labelledby="events-title">
+      <header class="events-heading">
+        <div>
+          <p class="section-kicker">UPCOMING SHOWS</p>
+          <h2 id="events-title">近期演出<span class="events-heading-count" id="events-heading-count">—</span></h2>
+          <p>每一场期待，都按时间清晰展开。</p>
+        </div>
+        <div class="event-controls">
+          <div class="sort-segment" role="group" aria-label="选择排序时间">
+            <button type="button" data-sort="event_date" aria-pressed="true">演出时间</button>
+            <button type="button" data-sort="on_sale_time" aria-pressed="false">开票时间</button>
+          </div>
+          <button class="sort-order" id="sort-order" type="button" aria-label="当前升序，切换为降序">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M4 6l4-4 4 4"></path></svg>
+            <span id="sort-order-label">从早到晚</span>
+          </button>
+        </div>
+      </header>
+      <div class="event-list-meta"><span id="events-meta">正在读取演出…</span><span id="sort-note">未知演出时间置底</span></div>
+      <div class="ticket-table-wrap">
+        <table class="ticket-table" id="ticket-table">
+          <caption class="sr-only">抓取到的未来演出票务信息，可按演出时间或开票时间排序</caption>
+          <colgroup><col class="ticket-col-event"><col class="ticket-col-event-date"><col class="ticket-col-on-sale"><col class="ticket-col-city"><col class="ticket-col-venue"><col class="ticket-col-price"><col class="ticket-col-source"><col class="ticket-col-link"></colgroup>
+          <thead><tr><th scope="col">演出</th><th scope="col" id="ticket-event-date-header" aria-sort="ascending">演出时间</th><th scope="col" id="ticket-on-sale-header" aria-sort="none">开票时间</th><th scope="col">城市</th><th scope="col">场馆</th><th scope="col">票价</th><th scope="col">来源</th><th scope="col"><span class="sr-only">官方详情</span></th></tr></thead>
+          <tbody id="event-list" aria-live="polite">
+            <tr class="ticket-skeleton-row"><td colspan="8"><div class="ticket-row-skeleton"></div></td></tr>
+            <tr class="ticket-skeleton-row"><td colspan="8"><div class="ticket-row-skeleton"></div></td></tr>
+            <tr class="ticket-skeleton-row"><td colspan="8"><div class="ticket-row-skeleton"></div></td></tr>
+            <tr class="ticket-skeleton-row"><td colspan="8"><div class="ticket-row-skeleton"></div></td></tr>
+            <tr class="ticket-skeleton-row"><td colspan="8"><div class="ticket-row-skeleton"></div></td></tr>
+            <tr class="ticket-skeleton-row"><td colspan="8"><div class="ticket-row-skeleton"></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="events-empty" id="events-empty" hidden><span>⌁</span><h3>暂无未来演出</h3><p>新的演出采集入库后，会出现在这里。</p></div>
+      <div class="event-error" id="event-error" role="status" hidden><span id="event-error-message">演出列表暂时不可用。</span><button id="events-retry" type="button">重新加载</button></div>
+      <div class="load-more-wrap"><button class="load-more" id="load-more" type="button" hidden>加载更多</button></div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="page-shell footer-inner"><span>Show Radar · 让每一次期待都清晰可见</span><span>真实数据库 · 每 30 秒更新</span></div></footer>
+
+  <dialog class="auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
+    <form id="auth-form">
+      <div class="auth-icon" aria-hidden="true">⌁</div><h2 id="auth-title">需要访问令牌</h2><p>此服务已启用 API 保护。令牌仅保存在当前标签页中。</p>
+      <label for="auth-token">API Token</label><input id="auth-token" name="token" type="password" autocomplete="current-password" required placeholder="输入访问令牌">
+      <p class="auth-error" id="auth-error" role="alert" hidden>令牌无效，请重试。</p>
+      <div class="auth-actions"><button class="button-secondary" id="auth-cancel" type="button">取消</button><button class="button-primary" type="submit">继续查看</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

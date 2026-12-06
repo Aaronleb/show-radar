@@ -92,8 +92,9 @@ def _init_sources(sources_cfg: dict[str, Any]) -> list[Any]:
     for name, cls in SOURCE_REGISTRY.items():
         if name in disabled_sources:
             continue
-        if (sources_cfg.get(name) or {}).get("enabled"):
-            sources.append(cls())
+        config = sources_cfg.get(name) or {}
+        if config.get("enabled"):
+            sources.append(cls(config=config) if name == "damai" else cls())
     return sources
 
 
@@ -274,39 +275,48 @@ def _run_pipeline_body(
 
     RAW_DIR.mkdir(parents=True, exist_ok=True)
 
-    if not artists and not local_keywords:
-        msg = "订阅里的 artists 和 local.keywords 都为空，无事可做。"
+    all_events: list[dict[str, Any]] = []
+    tasks = _build_tasks(artists, local_city, local_keywords, sources_cfg=sources_cfg)
+    if not tasks:
+        msg = "订阅里没有艺人、本地关键词或全国演唱会发现任务，无事可做。"
         print(msg)
         stats.errors.append(msg)
         return
 
-    all_events: list[dict[str, Any]] = []
-    tasks = _build_tasks(artists, local_city, local_keywords)
-
     total_fetch_count = 0
-    for source in sources:
-        print(f"\n>>>>> source: {source.name} (interval={source.fetch_interval_range}) <<<<<")
-        for task in tasks:
-            if total_fetch_count > 0 and not use_fixture:
-                lo, hi = source.fetch_interval_range
-                interval = random.uniform(lo, hi)
-                print(f"\n[interval] {interval:.1f}s ({source.name})")
-                time.sleep(interval)
-            events, captured, error = _run_one(
-                source,
-                query=task["query"],
-                city=task["city"],
-                description=task["description"],
-                label=task["label"],
-                use_fixture=use_fixture,
-            )
-            if captured:
-                stats.total_raw_captures += 1
-            if error:
-                stats.errors.append(error)
-            stats.total_extracted_events += len(events)
-            all_events.extend(events)
-            total_fetch_count += 1
+    try:
+        for source in sources:
+            print(f"\n>>>>> source: {source.name} (interval={source.fetch_interval_range}) <<<<<")
+            for task in tasks:
+                if task.get("source") and task["source"] != source.name:
+                    continue
+                if total_fetch_count > 0 and not use_fixture:
+                    lo, hi = source.fetch_interval_range
+                    interval = random.uniform(lo, hi)
+                    print(f"\n[interval] {interval:.1f}s ({source.name})")
+                    time.sleep(interval)
+                events, captured, error = _run_one(
+                    source,
+                    query=task["query"],
+                    city=task["city"],
+                    description=task["description"],
+                    label=task["label"],
+                    only_concerts=task.get("only_concerts", False),
+                    use_fixture=use_fixture,
+                )
+                if captured:
+                    stats.total_raw_captures += 1
+                if error:
+                    stats.errors.append(error)
+                stats.total_extracted_events += len(events)
+                all_events.extend(events)
+                total_fetch_count += 1
+    finally:
+        for source in sources:
+            try:
+                source.close()
+            except Exception as e:
+                stats.errors.append(f"{source.name} | close: {e}")
 
     # Upsert first, then score only the events that are genuinely new this run.
     # Duplicate dicts across tasks collapse to the same id (is_new=False on the
@@ -368,8 +378,22 @@ def _build_tasks(
     artists: list[str],
     local_city: str | None,
     local_keywords: list[str],
+    *,
+    sources_cfg: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     tasks: list[dict[str, Any]] = []
+    damai_cfg = (sources_cfg or {}).get("damai") or {}
+    if damai_cfg.get("enabled") and damai_cfg.get("discover_concerts"):
+        tasks.append(
+            {
+                "query": "演唱会",
+                "city": None,
+                "description": "大麦全国未来演唱会列表",
+                "label": "全国=演唱会",
+                "source": "damai",
+                "only_concerts": True,
+            }
+        )
     for artist in artists:
         tasks.append(
             {
@@ -398,6 +422,7 @@ def _run_one(
     city: str | None,
     description: str,
     label: str,
+    only_concerts: bool,
     use_fixture: bool,
 ) -> tuple[list[dict[str, Any]], bool, str | None]:
     """Run fetch + extraction for one source/task."""
@@ -427,14 +452,24 @@ def _run_one(
         raw_path = source.raw_path(RAW_DIR, query, fetched_at)
         raw_path.write_text(raw, encoding="utf-8")
         raw_ref = _display_path(raw_path)
-        print(f"[fetch] OK, HTML {len(raw):,} 字节 → {raw_ref}")
+        print(f"[fetch] OK, raw {len(raw):,} 字节 → {raw_ref}")
 
-    events = extract_events(
-        raw,
-        description=description,
-        source_url=url,
-        source_name=source.name,
-    )
+    try:
+        events = source.parse_events(raw, description=description, source_url=url)
+        if events is None:
+            events = extract_events(
+                raw,
+                description=description,
+                source_url=url,
+                source_name=source.name,
+            )
+        events = source.filter_events(events)
+        if only_concerts:
+            events = [event for event in events if event.get("type") == "concert"]
+    except Exception as e:
+        error = f"{source.name} | {label}: 解析失败: {e}"
+        print(f"[extract] 失败: {e}")
+        return [], True, error
     for event in events:
         event["raw_ref"] = raw_ref
         event["discovered_via"] = source.discovered_via(query, city)

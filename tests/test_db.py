@@ -1,7 +1,7 @@
 """Tests for db.py helpers (no network needed)."""
 
 import db
-from db import make_event_id, normalize_event_date, try_acquire_run_lock
+from db import is_expired_event, make_event_id, normalize_event_date, try_acquire_run_lock
 
 
 class TestNormalizeEventDate:
@@ -27,6 +27,25 @@ class TestNormalizeEventDate:
 
     def test_unparseable_passthrough(self):
         assert normalize_event_date("待定") == "待定"
+
+
+class TestEventExpiration:
+    def test_single_date(self):
+        assert is_expired_event("2026-06-09", today="2026-06-10") is True
+        assert is_expired_event("2026-06-10", today="2026-06-10") is False
+        assert is_expired_event("2026-06-11", today="2026-06-10") is False
+
+    def test_range_uses_end_date(self):
+        assert is_expired_event("2026-06-01 ~ 2026-06-12", today="2026-06-10") is False
+        assert is_expired_event("2026-06-01 ~ 2026-06-09", today="2026-06-10") is True
+
+    def test_unparseable_and_undated_are_kept(self):
+        assert is_expired_event(None, today="2026-06-10") is False
+        assert is_expired_event("待定", today="2026-06-10") is False
+
+    def test_cross_year_range(self):
+        assert is_expired_event("2026.12.30 ~ 01.02", today="2027-01-01") is False
+        assert is_expired_event("2026.12.30 ~ 01.02", today="2027-01-03") is True
 
 
 class TestMakeEventId:

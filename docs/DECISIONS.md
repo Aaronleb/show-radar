@@ -29,3 +29,23 @@ Sources with strong anti-bot behavior, especially 大麦, should use assisted-lo
 ## D7 — Do Not Fix Bugs By Deleting Features
 
 Preserve existing intended behavior unless the user explicitly asks to remove it. Fix the cause.
+
+## D8 — Damai List Automation Is Local, Structured, And Bounded
+
+Damai nationwide and keyword lists may run in a local visible Chrome profile. Parse list JSON first, DOM second, and LLM only for unknown structures. Reuse one browser context, validate real AJAX page numbers, stop on empty/repeated/last/configured-max pages, and never scrape detail pages or bypass verification. Cloud Damai remains disabled; cloud synchronization uses the import API.
+
+## D9 — Event Ranges Expire At Their End Date
+
+A date range remains active until its normalized end date, not its start date. Collection filters, event queries, counts, and daily summaries share this rule. Empty or unparseable dates such as “待定” remain visible.
+
+## D10 — Web Dashboard Is Static, Same-Origin, And Read-Only
+
+The FastAPI service hosts the Web monitoring dashboard from `web/` using HTML, CSS, and vanilla JavaScript. Do not add a Node build chain for this surface. Reuse existing APIs, keep business data behind existing bearer auth, and do not add collection triggers or subscription/preference mutation controls. Source cards must distinguish configuration/counts from real health checks.
+
+## D11 — Event Discovery Precedes Monitoring And Sorts On The Server
+
+The Web page leads with a semantic ticket information table rather than operational charts. Event and on-sale time sorting uses whitelisted `/api/events` parameters so pagination remains correct. Missing or unparseable sort values stay last in both directions; on-sale sorting falls back to event time. The browser preserves the loaded item count across refreshes, and missing values remain visibly “待定” rather than invented values. Mobile keeps the same table horizontally scrollable with a sticky event column instead of switching to cards.
+
+## D12 — Tickets And Collection Monitoring Are Independent Routes
+
+`/` is the ticket-only homepage; `/monitoring` is the standalone collection overview. They use normal linked tabs and separate HTML documents rather than hiding both views in one page. Shared JavaScript must initialize from `body[data-page]`, and each route only requests its own data. Do not add monitoring hero/metrics to the homepage or ticket-table requests to the monitoring page.
